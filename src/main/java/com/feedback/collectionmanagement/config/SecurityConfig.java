@@ -93,9 +93,15 @@ public class SecurityConfig {
                 HttpServletResponse response,
                 Supplier<CsrfToken> csrfToken) {
 
-            xor.handle(request, response, csrfToken);
+            // Expose the raw token on the CSRF endpoint.
+            if ("/api/csrf".equals(request.getServletPath())) {
+                plain.handle(request, response, csrfToken);
+            } else {
+                // Use XOR protection for normal request attributes.
+                xor.handle(request, response, csrfToken);
+            }
 
-            // Force token generation and cookie creation
+            // Force token generation and cookie creation.
             csrfToken.get();
         }
 
@@ -107,6 +113,7 @@ public class SecurityConfig {
             String headerValue =
                 request.getHeader(csrfToken.getHeaderName());
 
+            // Resolve the raw token sent in the request header.
             return (StringUtils.hasText(headerValue) ? plain : xor)
                 .resolveCsrfTokenValue(request, csrfToken);
         }

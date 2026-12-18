@@ -89,14 +89,12 @@ public class FeedbackService {
                         HttpStatus.NOT_FOUND,
                         "Feedback not found"));
 
-        // Verify feedback ownership
         if (!feedback.getUserId().equals(user.getId())) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "You cannot edit another user's feedback");
         }
 
-        // Check 15-minute editing deadline
         Instant deadline = feedback.getCreatedAt()
                 .plus(EDIT_TIME_LIMIT);
 
@@ -106,16 +104,31 @@ public class FeedbackService {
                     "Feedback can only be edited within 15 minutes of submission");
         }
 
-        // Update feedback fields
         feedback.setSubject(request.getSubject());
         feedback.setMessage(request.getMessage());
         feedback.setRating(request.getRating());
-
-        // Update modification timestamp
-        // Original createdAt remains unchanged
         feedback.setUpdatedAt(Instant.now());
 
         return feedbackRepository.save(feedback);
+    }
+
+    // Delete feedback belonging to current user
+    public void deleteFeedback(String feedbackId) {
+
+        User user = getCurrentUser();
+
+        Feedback feedback = feedbackRepository.findById(feedbackId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Feedback not found"));
+
+        if (!feedback.getUserId().equals(user.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You cannot delete another user's feedback");
+        }
+
+        feedbackRepository.delete(feedback);
     }
 
     // Admin: View all feedback

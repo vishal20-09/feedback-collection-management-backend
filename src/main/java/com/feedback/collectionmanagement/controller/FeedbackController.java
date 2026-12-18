@@ -53,4 +53,14 @@ public class FeedbackController {
 
         return ResponseEntity.ok(feedback);
     }
+
+    // Delete feedback belonging to current user
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteFeedback(
+            @PathVariable String id) {
+
+        feedbackService.deleteFeedback(id);
+
+        return ResponseEntity.noContent().build();
+    }
 }

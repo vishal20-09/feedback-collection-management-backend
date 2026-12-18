@@ -25,7 +25,6 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
-import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.util.StringUtils;
 
 import org.springframework.web.cors.CorsConfiguration;
@@ -56,10 +55,8 @@ public class SecurityConfig {
 
         List<String> allowedOrigins = new ArrayList<>();
 
-        // Local frontend
         allowedOrigins.add("http://localhost:5173");
 
-        // Deployed frontend
         if (StringUtils.hasText(frontendUrl)) {
             allowedOrigins.add(frontendUrl.trim());
         }
@@ -69,36 +66,33 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(allowedOrigins);
 
         configuration.setAllowedMethods(
-            List.of("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         );
 
         configuration.setAllowedHeaders(
-            List.of(
-                "Authorization",
-                "Content-Type",
-                "X-XSRF-TOKEN"
-            )
+                List.of(
+                        "Authorization",
+                        "Content-Type",
+                        "X-XSRF-TOKEN"
+                )
         );
 
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source =
-            new UrlBasedCorsConfigurationSource();
+                new UrlBasedCorsConfigurationSource();
 
         source.registerCorsConfiguration("/**", configuration);
 
         return source;
     }
 
-    // CSRF handler for React SPA
+    // CSRF handler for React frontend
     private static final class SpaCsrfTokenRequestHandler
             implements CsrfTokenRequestHandler {
 
         private final CsrfTokenRequestHandler plain =
-            new CsrfTokenRequestAttributeHandler();
-
-        private final CsrfTokenRequestHandler xor =
-            new XorCsrfTokenRequestAttributeHandler();
+                new CsrfTokenRequestAttributeHandler();
 
         @Override
         public void handle(
@@ -106,7 +100,9 @@ public class SecurityConfig {
                 HttpServletResponse response,
                 Supplier<CsrfToken> csrfToken) {
 
-            this.xor.handle(request, response, csrfToken);
+            plain.handle(request, response, csrfToken);
+
+            // Force CSRF token generation
             csrfToken.get();
         }
 
@@ -115,18 +111,7 @@ public class SecurityConfig {
                 HttpServletRequest request,
                 CsrfToken csrfToken) {
 
-            String headerValue =
-                request.getHeader(csrfToken.getHeaderName());
-
-            if (StringUtils.hasText(headerValue)) {
-                return this.plain.resolveCsrfTokenValue(
-                    request, csrfToken
-                );
-            }
-
-            return this.xor.resolveCsrfTokenValue(
-                request, csrfToken
-            );
+            return plain.resolveCsrfTokenValue(request, csrfToken);
         }
     }
 
@@ -135,69 +120,78 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http)
             throws Exception {
 
-        // CSRF cookie configuration
         CookieCsrfTokenRepository csrfTokenRepository =
-            CookieCsrfTokenRepository.withHttpOnlyFalse();
+                CookieCsrfTokenRepository.withHttpOnlyFalse();
 
-        // Allow cross-site cookie requests in production
+        // Cross-origin cookies for deployed frontend
         csrfTokenRepository.setCookieCustomizer(cookie -> cookie
-            .sameSite("None")
-            .secure(true)
+                .sameSite("None")
+                .secure(true)
         );
 
         http
 
-            // Enable CORS
-            .cors(cors ->
-                cors.configurationSource(corsConfigurationSource())
-            )
-
-            // Enable CSRF protection
-            .csrf(csrf -> csrf
-                .csrfTokenRepository(csrfTokenRepository)
-                .csrfTokenRequestHandler(
-                    new SpaCsrfTokenRequestHandler()
+                // CORS
+                .cors(cors -> cors
+                        .configurationSource(corsConfigurationSource())
                 )
-            )
 
-            // JWT authentication: stateless session
-            .sessionManagement(session -> session
-                .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-            )
-
-            // Return 401 for missing authentication
-            .exceptionHandling(exception -> exception
-                .authenticationEntryPoint(
-                    new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)
+                // CSRF protection
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfTokenRepository)
+                        .csrfTokenRequestHandler(
+                                new SpaCsrfTokenRequestHandler()
+                        )
                 )
-            )
 
-            // Authorization rules
-            .authorizeHttpRequests(auth -> auth
+                // JWT stateless authentication
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(
+                                SessionCreationPolicy.STATELESS
+                        )
+                )
 
-                // Public endpoints
-                .requestMatchers("/").permitAll()
-                .requestMatchers("/api/csrf").permitAll()
-                .requestMatchers("/api/auth/**").permitAll()
-                .requestMatchers("/swagger-ui/**").permitAll()
-                .requestMatchers("/swagger-ui.html").permitAll()
-                .requestMatchers("/v3/api-docs/**").permitAll()
-                .requestMatchers("/error").permitAll()
+                // Authentication error handling
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(
+                                new HttpStatusEntryPoint(
+                                        HttpStatus.UNAUTHORIZED
+                                )
+                        )
+                )
 
-                // Role-based access
-                .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                .requestMatchers("/api/users/**").hasRole("USER")
-                .requestMatchers("/api/feedback/**").hasRole("USER")
+                // Authorization rules
+                .authorizeHttpRequests(auth -> auth
 
-                // Remaining endpoints require authentication
-                .anyRequest().authenticated()
-            )
+                        // Public endpoints
+                        .requestMatchers("/").permitAll()
+                        .requestMatchers("/api/csrf").permitAll()
+                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/swagger-ui/**").permitAll()
+                        .requestMatchers("/swagger-ui.html").permitAll()
+                        .requestMatchers("/v3/api-docs/**").permitAll()
+                        .requestMatchers("/error").permitAll()
 
-            // Add JWT filter
-            .addFilterBefore(
-                jwtAuthenticationFilter,
-                UsernamePasswordAuthenticationFilter.class
-            );
+                        // Admin endpoints
+                        .requestMatchers("/api/admin/**")
+                        .hasRole("ADMIN")
+
+                        // User endpoints
+                        .requestMatchers("/api/users/**")
+                        .hasRole("USER")
+
+                        .requestMatchers("/api/feedback/**")
+                        .hasRole("USER")
+
+                        // All remaining endpoints
+                        .anyRequest().authenticated()
+                )
+
+                // JWT filter
+                .addFilterBefore(
+                        jwtAuthenticationFilter,
+                        UsernamePasswordAuthenticationFilter.class
+                );
 
         return http.build();
     }

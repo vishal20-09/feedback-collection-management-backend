@@ -37,7 +37,9 @@ https://feedback-collection-management-backend.onrender.com/api
 - MongoDB database integration
 - Submit feedback
 - View personal feedback
-- Update feedback within 15 minutes of submission
+- Update own feedback within 15 minutes of submission
+- Delete own feedback
+- Feedback ownership validation
 - Admin access to all feedback
 - Protected REST API endpoints
 - CSRF protection
@@ -46,7 +48,7 @@ https://feedback-collection-management-backend.onrender.com/api
 
 | Role | Permissions |
 |---|---|
-| USER | Register, login, view profile, submit feedback, view own feedback, edit own feedback within 15 minutes |
+| USER | Register, login, view profile, submit feedback, view own feedback, edit own feedback within 15 minutes, delete own feedback |
 | ADMIN | Login, access admin dashboard endpoints, view all feedback and individual feedback |
 
 ## API Endpoints
@@ -64,7 +66,7 @@ https://feedback-collection-management-backend.onrender.com/api
 | POST | `/auth/register` | Register a new user | Public |
 | POST | `/auth/login` | Login and receive JWT token | Public |
 | GET | `/users/me` | Get current authenticated user's profile | USER |
- 
+
 ### 2. CSRF API
 
 | Method | Endpoint | Description | Access |
@@ -80,6 +82,15 @@ For state-changing requests, the frontend obtains a CSRF token and sends it usin
 | POST | `/feedback` | Submit new feedback | USER |
 | GET | `/feedback/my` | Get feedback submitted by the logged-in user | USER |
 | PUT | `/feedback/{id}` | Update own feedback within 15 minutes | USER |
+| DELETE | `/feedback/{id}` | Delete own feedback | USER |
+
+**Delete Feedback functionality:**
+- Only authenticated users with the USER role can access this endpoint.
+- Users can delete only their own feedback.
+- Deletion is not restricted by the 15-minute editing window.
+- Returns HTTP `204 No Content` when deletion succeeds.
+- Returns HTTP `403 Forbidden` if a user attempts to delete another user's feedback.
+- Returns HTTP `404 Not Found` if the feedback does not exist.
 
 ### 4. Admin APIs
 
@@ -104,112 +115,10 @@ POST https://feedback-collection-management-backend.onrender.com/api/feedback
 
 PUT https://feedback-collection-management-backend.onrender.com/api/feedback/{id}
 
+DELETE https://feedback-collection-management-backend.onrender.com/api/feedback/{id}
+
 GET https://feedback-collection-management-backend.onrender.com/api/admin/check
 
 GET https://feedback-collection-management-backend.onrender.com/api/admin/feedback
 
-GET https://feedback-collection-management-backend.onrender.com/api/admin/feedback/{id}
-
-GET https://feedback-collection-management-backend.onrender.com/api/csrf
-```
-
-## Database
-
-**Database:** MongoDB Atlas
-
-Main collections:
-
-- `users` – Stores user account information, roles and encrypted passwords.
-- `feedback` – Stores feedback submitted by users.
-
-## Environment Variables
-
-Configure the following environment variables before running the application:
-
-```env
-MONGODB_URI=your_mongodb_atlas_connection_string
-JWT_SECRET=your_jwt_secret
-```
-
-Never commit actual credentials, JWT secrets or `.env` files to GitHub.
-
-## Running the Project Locally
-
-### Prerequisites
-
-- Java JDK 21
-- Git
-- MongoDB Atlas account
-- IDE such as VS Code or IntelliJ IDEA
-
-### Step 1: Clone the repository
-
-```bash
-git clone https://github.com/vishal20-09/feedback-collection-management-backend.git
-```
-
-### Step 2: Navigate to the project
-
-```bash
-cd feedback-collection-management-backend
-```
-
-### Step 3: Configure environment variables
-
-Set `MONGODB_URI` and `JWT_SECRET` in your environment.
-
-### Step 4: Run the application
-
-Windows PowerShell:
-
-```powershell
-.\mvnw.cmd spring-boot:run
-```
-
-### Step 5: Access the application
-
-```text
-http://localhost:8080
-```
-
-## Swagger API Documentation
-
-Swagger UI:
-
-http://localhost:8080/swagger-ui/index.html
-
-OpenAPI JSON:
-
-http://localhost:8080/v3/api-docs
-
-## Testing
-
-API endpoints can be tested using Postman.
-
-Test:
-- User registration and login
-- JWT authentication
-- Role-based authorization
-- Feedback submission and retrieval
-- Feedback editing restrictions
-- Admin access restrictions
-
-## Deployment
-
-The backend is deployed using Render and connects to MongoDB Atlas.
-
-**Live Backend:**  
-https://feedback-collection-management-backend.onrender.com
-
-## Security
-
-- JWT-based authentication
-- BCrypt password hashing
-- Role-based endpoint authorization
-- CSRF protection
-- CORS configuration
-- Environment-based secrets and database credentials
-
-## Author
-
-Developed as part of a Java Full Stack Development project.
+GET https://feedback-collection-management-backend.onrender.com
